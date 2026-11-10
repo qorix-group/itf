@@ -141,14 +141,47 @@ class SshTarget(Target):
     def _ssh_port(self) -> int:
         return 22
 
-    def _ssh_username(self) -> str:
+    def _ssh_username(self) -> str | None:
         return "root"
 
-    def _ssh_password(self) -> str:
-        return ""
+    def _ssh_password(self) -> str | None:
+        return None
 
-    def _ssh_pkey_path(self) -> str:
-        return ""
+    def _ssh_pkey_path(self) -> str | None:
+        return None
+
+    def _resolve_ssh_auth(
+        self, username: str, password: str | None = None, pkey_path: str | None = None
+    ) -> dict[str, str]:
+        """Identify the SSH authentication method defined by the user.
+
+        :param str username: SSH username.
+        :param str password: SSH password (optional)
+        :param str pkey_path: SSH private key path (optional)
+        :return: keyword arguments for :class:`~score.itf.core.com.ssh.Ssh`.
+        :rtype: dict
+        :raises ValueError: if no authentication method can be determined.
+        """
+        if not username:
+            raise ValueError("Missing or invalid SSH username value")
+
+        output = {"username": username}
+
+        if pkey_path:
+            output["pkey_path"] = pkey_path
+
+        if password is not None:
+            output["password"] = password
+
+        return output
+
+    def _ssh_auth_kwargs(self, username: str | None, password: str | None, pkey_path: str | None) -> dict[str, str]:
+        """Merge per-call credential overrides (non-``None``) with the target's defaults."""
+        return self._resolve_ssh_auth(
+            username or self._ssh_username(),
+            password=password if password is not None else self._ssh_password(),  # accept empty string
+            pkey_path=pkey_path or self._ssh_pkey_path(),
+        )
 
     # ---- Target contract ---------------------------------------------------
 
@@ -254,9 +287,9 @@ class SshTarget(Target):
         port: int = None,
         n_retries: int = 5,
         retry_interval: int = 1,
-        pkey_path: str = None,
-        username: str = None,
-        password: str = None,
+        username: str | None = None,
+        password: str | None = None,
+        pkey_path: str | None = None,
         ext_ip: bool = False,
     ):
         """Create SSH connection to target.
@@ -265,9 +298,9 @@ class SshTarget(Target):
         :param int port: SSH port, if None use default port from config.
         :param int n_retries: Number of retries to connect. Default is 5 retries.
         :param int retry_interval: Interval between retries in seconds. Default is 1 second.
-        :param str pkey_path: Path to private key file. If None use default from config.
         :param str username: SSH username. If None use default from config.
         :param str password: SSH password. If None use default from config.
+        :param str pkey_path: Path to private key file. If None use default from config.
         :param bool ext_ip: Use external IP address if True, otherwise use internal IP address.
         :return: Ssh connection object.
         :rtype: Ssh
@@ -278,13 +311,22 @@ class SshTarget(Target):
             timeout=timeout,
             n_retries=n_retries,
             retry_interval=retry_interval,
-            pkey_path=pkey_path if pkey_path is not None else self._ssh_pkey_path(),
-            username=username if username is not None else self._ssh_username(),
-            password=password if password is not None else self._ssh_password(),
+            **self._ssh_auth_kwargs(username, password, pkey_path),
         )
 
-    def sftp(self, ssh_connection=None):
-        return Sftp(ssh_connection, self._ssh_host(), self._ssh_port())
+    def sftp(
+        self,
+        ssh_connection=None,
+        username: str | None = None,
+        password: str | None = None,
+        pkey_path: str | None = None,
+    ):
+        return Sftp(
+            ssh_connection,
+            self._ssh_host(),
+            self._ssh_port(),
+            **self._ssh_auth_kwargs(username, password, pkey_path),
+        )
 
     def ping(self, timeout, interval=1, wait_ms_precision=None):
         return ping(

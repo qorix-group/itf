@@ -70,3 +70,15 @@ def test_resolve_ssh_auth_err(qemu_target, username, password, pkey_path, err_ms
         qemu_target._resolve_ssh_auth(username, **ssh_opts)
 
     assert str(excinfo.value) == err_msg, build_assert_msg("error message", username, password, pkey_path)
+
+
+def test_ssh_auth_falls_back_to_config_and_honours_overrides():
+    config = SimpleNamespace(
+        networks=[SimpleNamespace(ip_address="127.0.0.1")],
+        ssh_port=22,
+        ssh_auth=SshAuth(username="cfguser", password="cfgpass"),
+    )
+    target = QemuTarget(process=None, config=config)
+
+    assert target._ssh_auth_kwargs(None, None, None) == {"username": "cfguser", "password": "cfgpass"}
+    assert target._ssh_auth_kwargs("other", "", "key") == {"username": "other", "password": "", "pkey_path": "key"}

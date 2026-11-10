@@ -28,6 +28,15 @@ class QemuTarget(SshTarget):
     def _ssh_port(self) -> int:
         return self._config.ssh_port
 
+    def _ssh_username(self) -> str | None:
+        return self._config.ssh_auth.username
+
+    def _ssh_password(self) -> str | None:
+        return self._config.ssh_auth.password
+
+    def _ssh_pkey_path(self) -> str | None:
+        return self._config.ssh_auth.pkey_path
+
     def kill_process(self):
         self._process.stop()
 
