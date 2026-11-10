@@ -13,7 +13,7 @@
 
 import pytest
 
-from score.itf.plugins.qemu.config import QemuConfigModel
+from score.itf.plugins.qemu.config import QemuConfigModel, SshAuth
 
 
 _VALID_BRIDGE_CONFIG = {
@@ -38,6 +38,31 @@ def test_valid_bridge_config():
 
 def test_valid_port_forwarding_config():
     QemuConfigModel.model_validate(_VALID_PORT_FORWARDING_CONFIG)
+
+
+@pytest.mark.parametrize("machine", ["pc-x86_64", "virt-aarch64"])
+def test_valid_qemu_machine_values(machine):
+    config = {**_VALID_BRIDGE_CONFIG, "qemu_machine": machine}
+    model = QemuConfigModel.model_validate(config)
+    assert model.qemu_machine == machine
+
+
+def test_default_qemu_machine_value_is_applied():
+    model = QemuConfigModel.model_validate(_VALID_BRIDGE_CONFIG)
+    assert model.qemu_machine == "pc-x86_64"
+
+
+def test_invalid_qemu_machine_value_is_rejected():
+    config = {**_VALID_BRIDGE_CONFIG, "qemu_machine": "virt-riscv64"}
+    with pytest.raises(Exception):
+        QemuConfigModel.model_validate(config)
+
+
+def test_qemu_kernel_cmdline_is_accepted():
+    cmdline = "root=/dev/vda1 rw console=ttyS0"
+    config = {**_VALID_BRIDGE_CONFIG, "qemu_kernel_cmdline": cmdline}
+    model = QemuConfigModel.model_validate(config)
+    assert model.qemu_kernel_cmdline == cmdline
 
 
 def test_missing_networks_is_rejected():
@@ -77,4 +102,33 @@ def test_invalid_ram_size_is_rejected():
 def test_unknown_keys_are_rejected():
     config = {**_VALID_BRIDGE_CONFIG, "unknown_key": "value"}
     with pytest.raises(Exception):
+        QemuConfigModel.model_validate(config)
+
+
+def test_default_ssh_auth_is_empty_root_password():
+    model = QemuConfigModel.model_validate(_VALID_BRIDGE_CONFIG)
+    assert model.ssh_auth.username == "root", "failed to validate model's ssh user"
+    assert model.ssh_auth.password is None, "failed to validate the model's ssh password as empty"
+    assert model.ssh_auth.pkey_path is None, "failed to validate the model's ssh pkey_path as empty"
+
+
+def test_ssh_auth_user_and_password_is_accepted():
+    config = {**_VALID_BRIDGE_CONFIG, "ssh_auth": {"username": "qnxuser", "password": "qnxuser"}}
+    model = QemuConfigModel.model_validate(config)
+    assert model.ssh_auth.username == "qnxuser", "failed to validate the model's ssh username"
+    assert model.ssh_auth.password == "qnxuser", "failed to validate the model's ssh password"
+
+
+def test_ssh_auth_key_is_accepted():
+    config = {
+        **_VALID_BRIDGE_CONFIG,
+        "ssh_auth": {"username": "root", "pkey_path": "/home/user/.ssh/id_ed25519"},
+    }
+    model = QemuConfigModel.model_validate(config)
+    assert model.ssh_auth.pkey_path == "/home/user/.ssh/id_ed25519", "failed to validate the model's ssh pkey_path"
+
+
+def test_ssh_auth_unknown_keys_are_rejected():
+    config = {**_VALID_BRIDGE_CONFIG, "ssh_auth": {"ldap": "ldap://localhost"}}
+    with pytest.raises(ValueError):
         QemuConfigModel.model_validate(config)

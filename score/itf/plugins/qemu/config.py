@@ -26,7 +26,11 @@ Required top-level keys:
     - `qemu_ram_size` (string like "512M" or "1G")
 
 Optional top-level keys:
+        - `qemu_machine` (`pc-x86_64` or `virt-aarch64`, default `pc-x86_64`)
+        - `qemu_kernel_cmdline` (string)
     - `port_forwarding` (array of objects with `host_port` and `guest_port`)
+    - `ssh_auth` (object selecting the SSH authentication method; see `SshAuth`.
+      If omitted, login defaults to user `root` with an empty password.)
 
 Each entry in `networks` must contain:
     - `name` (string)
@@ -45,7 +49,9 @@ Example: bridge/tap networking
             ],
             "ssh_port": 22,
             "qemu_num_cores": 2,
-            "qemu_ram_size": "1G"
+            "qemu_ram_size": "1G",
+            "qemu_machine": "virt-aarch64",
+            "qemu_kernel_cmdline": "root=/dev/vda1 sdk_enable lisa_syscall_whitelist=2026 rw sharedmem.enable_sharedmem=0 init=/usr/bin/ebclfsa-cflinit"
         }
 
 Example: port-forwarding networking
@@ -68,11 +74,28 @@ Example: port-forwarding networking
                 }
             ]
         }
+
+Example: Custom SSH Authentication (username + password)
+    {
+        "ssh_auth": {
+            "username": "root",
+            "password": "password"
+        }
+    }
+
+Example: Custom SSH Authentication (username + SSH private key)
+    {
+        "ssh_auth": {
+            "username": "root",
+            "pkey_path": "/path/to/some/key"
+        }
+    }
 """
 
 import json
 import logging
 import ipaddress
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
@@ -102,6 +125,16 @@ class Network(BaseModel):
         return value
 
 
+class SshAuth(BaseModel):
+    """SSH Authentication Configuration"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    username: str | None = "root"
+    password: str | None = None
+    pkey_path: str | None = None
+
+
 class PortForwarding(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -116,7 +149,10 @@ class QemuConfigModel(BaseModel):
     ssh_port: int = Field(ge=1, le=65535)
     qemu_num_cores: int = Field(ge=1)
     qemu_ram_size: str = Field(pattern=_RAM_SIZE_PATTERN)
+    qemu_machine: Literal["pc-x86_64", "virt-aarch64"] = "pc-x86_64"
+    qemu_kernel_cmdline: str | None = None
     port_forwarding: list[PortForwarding] = Field(default_factory=list)
+    ssh_auth: SshAuth = Field(default_factory=SshAuth)
 
 
 def load_configuration(config_file: str) -> QemuConfigModel:
