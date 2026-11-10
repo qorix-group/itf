@@ -328,6 +328,30 @@ class SshTarget(Target):
             **self._ssh_auth_kwargs(username, password, pkey_path),
         )
 
+    def is_reachable(self, timeout: int = 5) -> bool:
+        """Return *True* if an SSH session can be established right now.
+
+        Prefer this over :meth:`ping` for reachability decisions: ICMP needs
+        privileges the test process does not always have (a sandboxed test
+        runner has no ``CAP_NET_RAW``), while SSH is what the target contract
+        actually runs on.
+
+        :param timeout: connection timeout in seconds for the single attempt.
+        """
+        try:
+            with self.ssh(timeout=timeout, n_retries=1):
+                return True
+        except Exception:  # noqa: BLE001 - any failure to connect means unreachable
+            return False
+
+    def get_ip(self) -> str:
+        """Return the IP address or hostname the target is reached at.
+
+        Tests that talk to a service on the target over the network need this
+        address to open their own client connections.
+        """
+        return self._ssh_host()
+
     def ping(self, timeout, interval=1, wait_ms_precision=None):
         return ping(
             address=self._ssh_host(),

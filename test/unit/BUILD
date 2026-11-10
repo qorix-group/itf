@@ -53,6 +53,13 @@ py_itf_unittest(
     deps = ["//score/itf/plugins/qemu"],
 )
 
+py_itf_unittest(
+    name = "test_ssh_reachability",
+    srcs = ["test_ssh_reachability.py"],
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = ["//score/itf/plugins/hardware"],
+)
+
 test_suite(
     name = "unit",
     tests = [
@@ -62,5 +69,6 @@ test_suite(
         ":test_qemu_boot_retry",
         ":test_qemu_config_schema",
         ":test_qemu_image_format",
+        ":test_ssh_reachability",
     ],
 )
